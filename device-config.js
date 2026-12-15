@@ -9,7 +9,7 @@ window.DEVICE_CONFIG = Object.freeze({
     writeCharacteristicUuid: "00000000-0000-4000-8000-000000000002",
     notifyCharacteristicUuid: "00000000-0000-4000-8000-000000000003",
     // 앱 → 기기, 기기 → 앱 데이터도 펌웨어와 합의할 임시 문자열입니다.
-    dispenseCommand: "DISPENSE\\n",
+    dispenseCommand: "DISPENSE\n",
     dispenseSuccessResponse: "DISPENSE_OK",
     dispenseFailureResponse: "DISPENSE_FAIL"
   }),
