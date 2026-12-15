@@ -173,18 +173,18 @@
   <dialog id="connection-dialog" aria-labelledby="connection-title" aria-describedby="connection-description">
     <div class="dialog-header"><div><span class="eyebrow">하루약과 함께하는 첫걸음</span><h2 id="connection-title">약통 연결하기</h2></div><button class="icon-button" type="button" data-close-dialog="connection-dialog" aria-label="기기 연결 창 닫기"><svg class="icon"><use href="#i-close"/></svg></button></div>
     <p class="dialog-description" id="connection-description">BLE로 약통을 연결하고 복약 관리를 시작하세요.</p>
-    <ol class="connection-progress" aria-label="연결 순서"><li data-connection-step="wifi">약통 준비</li><li data-connection-step="mode">연결 모드</li><li data-connection-step="search">약통 선택</li></ol>
+    <ol class="connection-progress" aria-label="연결 순서"><li data-connection-step="wifi">약통 준비</li><li data-connection-step="mode">BLE 기기 선택</li><li data-connection-step="search">약통 선택</li></ol>
 
     <div class="connection-panel" id="connection-wifi">
       <span class="connection-art"><svg class="icon"><use href="#i-bluetooth"/></svg></span>
       <h3>약통 전원을 켜고 가까이 두세요</h3>
       <p>컴퓨터에서 Chrome을 열고 GitHub Pages 웹앱에 접속해 주세요.<br>약통은 컴퓨터 가까이에 두고 전원을 켜주세요.</p>
-      <div class="connection-checklist"><span><svg class="icon"><use href="#i-check"/></svg>약통 전원 켜기</span><span><svg class="icon"><use href="#i-check"/></svg>휴대폰 약통 준비</span></div>
+      <div class="connection-checklist"><span><svg class="icon"><use href="#i-check"/></svg>약통 전원 켜기</span><span><svg class="icon"><use href="#i-check"/></svg>Chrome/Edge 사용</span></div>
       <button class="button button-primary" id="connection-wifi-next" type="button">준비됐어요<svg class="icon"><use href="#i-arrow"/></svg></button>
     </div>
 
     <div class="connection-panel" id="connection-mode" hidden>
-      <span class="connection-art hold-button-art"><svg class="icon"><use href="#i-dispense"/></svg><span>5초</span></span>
+      <span class="connection-art hold-button-art"><svg class="icon"><use href="#i-dispense"/></svg><span>BLE</span></span>
       <h3>브라우저에서 약통을 선택해 주세요</h3>
       <p>아래 버튼을 누르면 브라우저가 주변 BLE 기기 목록을 보여줘요.<br>목록에서 하루약 투출기를 선택해 주세요.</p>
       <button class="button button-primary" id="connection-search-button" type="button">주변 BLE 기기 찾기<svg class="icon"><use href="#i-arrow"/></svg></button>
@@ -202,7 +202,7 @@
         <button class="connection-back" id="connection-search-again" type="button">다시 찾기</button>
       </form>
       <div id="connection-not-found" hidden><span class="connection-art"><svg class="icon"><use href="#i-bluetooth"/></svg></span><h3>약통을 찾지 못했어요</h3><p>Bluetooth LE를 지원하는 Chrome/Edge인지 확인하고<br>약통 전원이 켜져 있는지 확인해 주세요.</p><button class="button button-primary" id="connection-retry" type="button">다시 찾기</button></div>
-      <button class="connection-back" id="connection-back-mode" type="button">연결 모드 설정 다시 보기</button>
+      <button class="connection-back" id="connection-back-mode" type="button">기기 준비 다시 보기</button>
     </div>
 
     <div class="connection-panel" id="connection-success" hidden><span class="connection-art connected"><svg class="icon"><use href="#i-check"/></svg></span><h3>약통과 연결됐어요</h3><p id="connection-success-name"></p><button class="button button-primary" type="button" data-close-dialog="connection-dialog">시작하기</button></div>
