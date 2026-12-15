@@ -32,13 +32,14 @@ python3 -m http.server 8000 --bind 0.0.0.0
 
 ## 기기 연동 시 교체할 부분
 
-- `app.js`의 `deviceTransport.discover({ signal })`: 주변 또는 동일 네트워크의 약통 목록을 반환할 부분
-- `deviceTransport.connect(device, { signal })`: 약통 페어링을 요청하고 연결된 기기의 식별자를 반환할 부분
-- `simulateDispense()`: 기기에 투출을 요청하고 완료 응답을 기다릴 부분
+- `device-config.js`: BLE service/characteristic UUID와 명령/응답 토큰의 임시 설정
+- `app.js`의 `deviceTransport.discover({ signal })`: 실제 BLE 기기 선택을 여는 부분
+- `deviceTransport.connect(device, { signal })`: 실제 GATT service와 characteristic 연결 부분
+- `deviceTransport.dispense(dose)`: 투출 명령을 보내고 센서 완료 응답을 기다릴 부분
 
 검색과 연결을 취소하면 `AbortSignal`로 대기 중 작업을 중단하며, 창을 닫은 뒤 뒤늦게 연결 상태를 저장하지 않습니다. 실제 통신을 구현할 때도 취소 신호와 실패 처리를 유지하세요. 실제 투출은 기기 완료 응답 후에 기록해야 합니다.
 
-현재 연결 안내의 **같은 Wi-Fi 사용**과 **수동 투출 버튼 5초 길게 누르기**는 프론트엔드에서 정한 연결 흐름입니다. PCB/펌웨어의 연결 방식과 버튼 동작을 확정할 때 이 안내와 구현을 함께 맞춰야 합니다. 아직 Wi-Fi 이름·암호를 수집하거나 장치 네트워크를 설정하는 기능은 없습니다.
+회로도에는 STM32C071KBU6와 EWM104-BT09SP BLE 모듈이 있습니다. 연결 화면은 BLE 기준의 시연 흐름으로 수정했으며, 실제 BLE 검색·연결·명령 송수신은 아직 구현하지 않았습니다. `device-config.js`에 BLE UUID, 투출 명령, 성공/실패 응답의 임시값을 모아뒀습니다. 실제 규격을 받으면 이 설정을 바꾸고 `deviceTransport`를 BLE 송수신으로 연결해야 합니다. 현재의 약통 검색·연결 및 투출 응답은 시연용 가짜 데이터입니다.
 
 ## 저장과 시간
 
