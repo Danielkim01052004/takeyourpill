@@ -3,6 +3,7 @@
 // 정적 시연 앱입니다. 기기 통신과 서버 요청은 하지 않습니다.
 const STORAGE_KEY = "haruyak.demo.v1";
 const TIME_ZONE = "Asia/Seoul";
+const DEVICE_CONFIG = window.DEVICE_CONFIG;
 const $ = (selector) => document.querySelector(selector);
 const icons = (name, className = "") => `<svg class="icon ${className}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (character) => ({
@@ -367,9 +368,9 @@ $("#confirm-action").addEventListener("click", () => {
   if (callback) callback();
 });
 
-// 향후 ESP32 연동 시 교체할 시연 경계입니다. 현재는 지연 후 항상 시연 결과만 돌려줍니다.
+// 현재는 BLE 응답을 흉내 냅니다. 실제 연결 시 deviceTransport.dispense만 BLE 송수신으로 교체합니다.
 function simulateDispense() {
-  return new Promise((resolve) => setTimeout(resolve, 1400));
+  return new Promise((resolve) => setTimeout(() => resolve(DEVICE_CONFIG.demo.dispenseResponse), 1400));
 }
 
 async function dispense(dose) {
@@ -385,7 +386,10 @@ async function dispense(dose) {
   $("#dispense-result").hidden = true;
   toast("투출을 시작했어요.");
   try {
-    await simulateDispense();
+    const response = await deviceTransport.dispense(dose);
+    if (response !== DEVICE_CONFIG.ble.dispenseSuccessResponse) {
+      throw new Error("기기에서 투출 성공 응답을 받지 못했어요.");
+    }
     const now = new Date();
     state.records.push({ id: makeId(), scheduleId: null, name: dose.name, source: "manual", timestamp: now.toISOString() });
     saveState();
@@ -394,6 +398,9 @@ async function dispense(dose) {
     $("#dispense-result").hidden = false;
     if (!$("#dispense").hidden) $("#dispense-result").scrollIntoView({ block: "nearest", behavior: "instant" });
     toast("투출을 완료했어요.");
+  } catch (error) {
+    $("#dispense-result").hidden = true;
+    toast(error.message || "투출 결과를 확인하지 못했어요.");
   } finally {
     isDispensing = false;
     button.disabled = false;
@@ -433,7 +440,7 @@ function renderDevice() {
   $("#device-status-label").textContent = connected ? "연결됨" : "연결 필요";
   $("#device-status").classList.toggle("disconnected", !connected);
   $("#device-name").textContent = state.device?.name ?? "약통을 연결해 주세요";
-  $("#device-id").textContent = state.device?.id ?? "Wi-Fi로 간편하게 연결하세요";
+  $("#device-id").textContent = state.device?.id ?? "BLE로 간편하게 연결하세요";
   $("#device-wifi").hidden = !connected;
   $("#device-activity").textContent = connected ? (isDispensing ? "투출 중" : "대기 중") : "등록된 약통 없음";
   $("#device-schedule-count").textContent = `${state.schedules.filter((item) => item.enabled).length}개`;
@@ -446,7 +453,7 @@ function renderDevice() {
 }
 
 // 연결 화면을 위한 임시 어댑터입니다. 현재 네트워크 요청은 하지 않습니다.
-// PCB의 Wi-Fi/페어링 방식이 정해지면 discover/connect 구현만 교체합니다.
+// PCB의 BLE 규격이 정해지면 discover/connect 구현만 교체합니다.
 function deviceDelay(milliseconds, signal) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new DOMException("Cancelled", "AbortError"));
@@ -458,11 +465,14 @@ function deviceDelay(milliseconds, signal) {
 const deviceTransport = {
   async discover({ signal }) {
     await deviceDelay(1300, signal);
-    return [{ id: "PILL-001", name: "하루약 투출기" }];
+    return DEVICE_CONFIG.demo.devices;
   },
   async connect(device, { signal }) {
     await deviceDelay(1200, signal);
     return { id: device.id };
+  },
+  async dispense() {
+    return simulateDispense();
   }
 };
 
