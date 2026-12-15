@@ -8,6 +8,7 @@
   <title>홈 · 하루약</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='14' fill='%23227366'/%3E%3Cpath d='m18 30 12-12m-16 4 8-8a8.5 8.5 0 0 1 12 12l-8 8a8.5 8.5 0 0 1-12-12Z' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
+  <script src="./device-config.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -25,6 +26,7 @@
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l5-1L20 8a2.83 2.83 0 0 0-4-4L5 15Zm0 0h16"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.2"/></symbol>
     <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01"/></symbol>
+    <symbol id="i-bluetooth" viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.8 13.2A9 9 0 0 1 10.8 3a9 9 0 1 0 10 10.2Z"/></symbol>
@@ -101,8 +103,8 @@
 
           <article class="card device-card">
             <div class="section-heading"><h2>우리 집 투출기</h2><span class="status-badge" id="device-status"><span class="dot"></span><span id="device-status-label">연결 필요</span></span></div>
-            <div class="device-identity"><span class="device-symbol"><svg class="icon"><use href="#i-dispense"/></svg></span><div class="device-text"><strong id="device-name">약통을 연결해 주세요</strong><p id="device-id">Wi-Fi로 간편하게 연결하세요</p></div><svg class="icon wifi-icon" id="device-wifi"><use href="#i-wifi"/></svg></div>
-            <dl class="device-details"><div><dt>기기 상태</dt><dd id="device-activity">등록된 약통 없음</dd></div><div><dt>연결 방식</dt><dd>Wi-Fi</dd></div><div><dt>복용 일정</dt><dd id="device-schedule-count">0개</dd></div></dl>
+            <div class="device-identity"><span class="device-symbol"><svg class="icon"><use href="#i-dispense"/></svg></span><div class="device-text"><strong id="device-name">약통을 연결해 주세요</strong><p id="device-id">BLE로 간편하게 연결하세요</p></div><svg class="icon wifi-icon" id="device-wifi"><use href="#i-bluetooth"/></svg></div>
+            <dl class="device-details"><div><dt>기기 상태</dt><dd id="device-activity">등록된 약통 없음</dd></div><div><dt>연결 방식</dt><dd>Bluetooth LE</dd></div><div><dt>복용 일정</dt><dd id="device-schedule-count">0개</dd></div></dl>
             <button class="button button-secondary device-connect-button" id="connect-device" type="button"><svg class="icon"><use href="#i-plus"/></svg><span>약통 연결하기</span></button>
           </article>
         </div>
@@ -128,7 +130,7 @@
       <section class="page" id="dispense" aria-labelledby="page-title" hidden>
           <article class="card manual-card">
             <div class="section-heading"><h2>어떤 약을 투출할까요?</h2></div>
-            <div class="connection-required" id="connection-required"><svg class="icon"><use href="#i-wifi"/></svg><span>투출하려면 먼저 약통을 연결해 주세요.</span><button class="text-link" id="manual-connect-device" type="button">약통 연결</button></div>
+            <div class="connection-required" id="connection-required"><svg class="icon"><use href="#i-bluetooth"/></svg><span>투출하려면 먼저 약통을 연결해 주세요.</span><button class="text-link" id="manual-connect-device" type="button">약통 연결</button></div>
             <label class="field-label" for="dispense-selection">투출할 약</label>
             <select id="dispense-selection"></select>
             <div class="dose-preview"><span class="dose-art"><svg class="icon"><use href="#i-pill"/></svg><span class="dose-spark">+</span></span><h3 id="selected-dose-name">수동 투출</h3><p>1회분</p></div>
@@ -170,27 +172,27 @@
 
   <dialog id="connection-dialog" aria-labelledby="connection-title" aria-describedby="connection-description">
     <div class="dialog-header"><div><span class="eyebrow">하루약과 함께하는 첫걸음</span><h2 id="connection-title">약통 연결하기</h2></div><button class="icon-button" type="button" data-close-dialog="connection-dialog" aria-label="기기 연결 창 닫기"><svg class="icon"><use href="#i-close"/></svg></button></div>
-    <p class="dialog-description" id="connection-description">약통을 연결하고 복약 관리를 시작하세요.</p>
-    <ol class="connection-progress" aria-label="연결 순서"><li data-connection-step="wifi">Wi-Fi 확인</li><li data-connection-step="mode">연결 모드</li><li data-connection-step="search">약통 선택</li></ol>
+    <p class="dialog-description" id="connection-description">BLE로 약통을 연결하고 복약 관리를 시작하세요.</p>
+    <ol class="connection-progress" aria-label="연결 순서"><li data-connection-step="wifi">약통 준비</li><li data-connection-step="mode">연결 모드</li><li data-connection-step="search">약통 선택</li></ol>
 
     <div class="connection-panel" id="connection-wifi">
-      <span class="connection-art"><svg class="icon"><use href="#i-wifi"/></svg></span>
-      <h3>같은 Wi-Fi에 연결해 주세요</h3>
-      <p>휴대폰과 약통을 같은 Wi-Fi에 연결하고,<br>약통의 전원이 켜져 있는지 확인해 주세요.</p>
-      <div class="connection-checklist"><span><svg class="icon"><use href="#i-check"/></svg>약통 전원 켜기</span><span><svg class="icon"><use href="#i-check"/></svg>휴대폰 Wi-Fi 확인</span></div>
-      <button class="button button-primary" id="connection-wifi-next" type="button">Wi-Fi 연결을 확인했어요<svg class="icon"><use href="#i-arrow"/></svg></button>
+      <span class="connection-art"><svg class="icon"><use href="#i-bluetooth"/></svg></span>
+      <h3>약통 전원을 켜고 가까이 두세요</h3>
+      <p>컴퓨터에서 Chrome을 열고 GitHub Pages 웹앱에 접속해 주세요.<br>약통은 컴퓨터 가까이에 두고 전원을 켜주세요.</p>
+      <div class="connection-checklist"><span><svg class="icon"><use href="#i-check"/></svg>약통 전원 켜기</span><span><svg class="icon"><use href="#i-check"/></svg>휴대폰 약통 준비</span></div>
+      <button class="button button-primary" id="connection-wifi-next" type="button">준비됐어요<svg class="icon"><use href="#i-arrow"/></svg></button>
     </div>
 
     <div class="connection-panel" id="connection-mode" hidden>
       <span class="connection-art hold-button-art"><svg class="icon"><use href="#i-dispense"/></svg><span>5초</span></span>
-      <h3>약통을 연결 모드로 바꿔주세요</h3>
-      <p>약통의 <strong>수동 투출 버튼을 5초간</strong><br>길게 누른 뒤, 아래 버튼을 눌러주세요.</p>
-      <button class="button button-primary" id="connection-search-button" type="button">약통 찾기<svg class="icon"><use href="#i-arrow"/></svg></button>
+      <h3>브라우저에서 약통을 선택해 주세요</h3>
+      <p>아래 버튼을 누르면 브라우저가 주변 BLE 기기 목록을 보여줘요.<br>목록에서 하루약 투출기를 선택해 주세요.</p>
+      <button class="button button-primary" id="connection-search-button" type="button">주변 BLE 기기 찾기<svg class="icon"><use href="#i-arrow"/></svg></button>
       <button class="connection-back" id="connection-back-wifi" type="button">이전 단계</button>
     </div>
 
     <div class="connection-panel" id="connection-search" hidden>
-      <div id="connection-searching" role="status"><span class="connection-art searching"><svg class="icon"><use href="#i-wifi"/></svg></span><h3>가까운 약통을 찾고 있어요</h3><p>약통을 휴대폰 가까이에 놓아주세요.</p></div>
+      <div id="connection-searching" role="status"><span class="connection-art searching"><svg class="icon"><use href="#i-bluetooth"/></svg></span><h3>주변 BLE 약통을 찾고 있어요</h3><p>약통 전원이 켜져 있고 컴퓨터 가까이에 있는지 확인해 주세요.</p></div>
       <form id="connection-device-form" hidden>
         <h3>연결할 약통을 선택해 주세요</h3>
         <label class="found-device"><input type="radio" name="device" id="found-device-radio" required><span class="device-symbol"><svg class="icon"><use href="#i-dispense"/></svg></span><span class="device-text"><strong id="found-device-name"></strong><small id="found-device-id"></small></span><span class="device-choice-mark"><svg class="icon"><use href="#i-check"/></svg></span></label>
@@ -199,7 +201,7 @@
         <button class="button button-primary" id="connection-pair-button" type="submit">이 약통 연결하기</button>
         <button class="connection-back" id="connection-search-again" type="button">다시 찾기</button>
       </form>
-      <div id="connection-not-found" hidden><span class="connection-art"><svg class="icon"><use href="#i-wifi"/></svg></span><h3>약통을 찾지 못했어요</h3><p>전원과 Wi-Fi를 확인하고<br>연결 모드로 다시 전환해 주세요.</p><button class="button button-primary" id="connection-retry" type="button">다시 찾기</button></div>
+      <div id="connection-not-found" hidden><span class="connection-art"><svg class="icon"><use href="#i-bluetooth"/></svg></span><h3>약통을 찾지 못했어요</h3><p>Bluetooth LE를 지원하는 Chrome/Edge인지 확인하고<br>약통 전원이 켜져 있는지 확인해 주세요.</p><button class="button button-primary" id="connection-retry" type="button">다시 찾기</button></div>
       <button class="connection-back" id="connection-back-mode" type="button">연결 모드 설정 다시 보기</button>
     </div>
 
