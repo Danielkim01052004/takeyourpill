@@ -148,18 +148,21 @@ function renderHome() {
   const now = new Date();
   const today = dateKey(now);
   const next = nextSchedule(now);
-  $("#next-name").textContent = next ? next.schedule.name : "아직 일정이 없어요";
+  $("#next-name").textContent = next ? next.schedule.name : "일정 없음";
   $("#next-time").textContent = next ? next.schedule.time : "--:--";
   $("#next-day").hidden = !next;
   $("#next-day").textContent = next?.isTomorrow ? "내일" : "오늘";
-  $("#next-detail").textContent = next ? "매일 · 1회분" : "복용 일정을 추가하거나 켜주세요";
+  $("#next-detail").textContent = next ? "1회분" : "일정을 추가하세요";
   if (next) {
     const minutes = Math.max(1, Math.ceil((next.date - now) / 60000));
     const hours = Math.floor(minutes / 60);
     const rest = minutes % 60;
-    $("#next-countdown").textContent = `${hours ? `${hours}시간 ` : ""}${rest || !hours ? `${rest}분 ` : ""}뒤 예정이에요`;
+    const countdown = [];
+    if (hours) countdown.push(hours + "시간");
+    if (rest || !hours) countdown.push(rest + "분");
+    $("#next-countdown").textContent = countdown.join(" ") + " 후";
   } else {
-    $("#next-countdown").textContent = "나에게 맞는 복약 리듬을 만들어 보세요";
+    $("#next-countdown").textContent = "일정 없음";
   }
   const enabled = sortedSchedules().filter((item) => item.enabled);
   const todayRecords = state.records.filter((item) => dateKey(new Date(item.timestamp)) === today);
@@ -171,8 +174,8 @@ function renderHome() {
     const isPast = scheduledDate(today, item.time) <= now;
     const label = completed ? "투출 완료" : isPast ? "시간 지남" : "대기 중";
     const status = completed ? "completed" : !isPast ? "upcoming" : "";
-    return `<div class="schedule-row">${timeIcon(item.time)}<time class="row-time">${escapeHTML(item.time)}</time><div class="row-info"><p class="row-title">${escapeHTML(item.name)}</p><p class="row-subtitle">매일 · 1회분</p></div><span class="row-status ${status}">${completed ? icons("check") : ""}${label}</span></div>`;
-  }).join("") : emptyState("calendar", "켜진 일정이 없어요", "복용 일정을 추가하거나 기존 일정을 켜주세요.", '<a class="text-link" href="#schedule">일정 관리하기 →</a>');
+    return `<div class="schedule-row">${timeIcon(item.time)}<time class="row-time">${escapeHTML(item.time)}</time><div class="row-info"><p class="row-title">${escapeHTML(item.name)}</p></div><span class="row-status ${status}">${completed ? icons("check") : ""}${label}</span></div>`;
+  }).join("") : emptyState("calendar", "일정 없음", "복용 시간을 추가하세요.", '<a class="text-link" href="#schedule">일정 추가</a>');
 }
 
 function renderSchedules() {
@@ -181,10 +184,10 @@ function renderSchedules() {
   $("#schedule-list").innerHTML = schedules.length ? schedules.map((item) => `
     <div class="schedule-edit-row ${item.enabled ? "" : "is-paused"}">
       ${timeIcon(item.time)}
-      <div class="row-info"><p class="row-title">${escapeHTML(item.name)}</p><p class="row-time">${escapeHTML(item.time)}</p><p class="row-subtitle">매일 반복 · 1회분${item.enabled ? "" : '<span class="paused-label">꺼짐</span>'}</p></div>
+      <div class="row-info"><p class="row-title">${escapeHTML(item.name)}${item.enabled ? "" : '<span class="paused-label">꺼짐</span>'}</p><p class="row-time">${escapeHTML(item.time)}</p></div>
       <button class="switch" type="button" role="switch" aria-checked="${item.enabled}" aria-label="${escapeHTML(item.name)} 일정" data-toggle="${escapeHTML(item.id)}"></button>
       <button class="icon-button" type="button" aria-label="${escapeHTML(item.name)} 일정 수정" data-edit="${escapeHTML(item.id)}">${icons("edit")}</button>
-    </div>`).join("") : emptyState("calendar", "첫 복용 일정을 만들어 보세요", "매일 챙길 약의 이름과 시간을 등록해 주세요.", '<button class="text-link inline-add" type="button">일정 추가하기 →</button>');
+    </div>`).join("") : emptyState("calendar", "일정 없음", "약 이름과 복용 시간을 추가하세요.", '<button class="text-link inline-add" type="button">일정 추가</button>');
 }
 
 function renderDoseSelection() {
@@ -228,7 +231,7 @@ function renderHistory() {
     <section class="history-group" aria-label="${escapeHTML(dateLabel(key))}">
       <h2 class="history-group-heading">${escapeHTML(dateLabel(key))}<span>${entries.length}건</span></h2>
       ${entries.map((item) => `<div class="history-row"><span class="history-check">${icons("check")}</span><div class="row-info"><p class="row-title">${escapeHTML(item.name)}</p><p class="row-subtitle">${item.source === "manual" ? "수동 투출" : "예약 투출"} · 1회분</p></div><div class="history-time"><span>${clockTime(new Date(item.timestamp))}</span><span class="row-status completed">투출 완료</span></div></div>`).join("")}
-    </section>`).join("") : emptyState("history", "조건에 맞는 기록이 없어요", "다른 기간이나 투출 방식을 선택해 보세요.<br>투출이 완료되면 기록이 표시돼요.", '<a class="text-link" href="#dispense">수동 투출하기 →</a>');
+    </section>`).join("") : emptyState("history", "기록 없음", "투출이 완료되면 여기에 표시됩니다.", '<a class="text-link" href="#dispense">수동 투출</a>');
 }
 
 function renderAll() {
@@ -240,17 +243,20 @@ function renderAll() {
 }
 
 const pages = {
-  home: { title: "오늘의 복약을 한눈에", label: "홈", description: "안녕하세요, 보호자님. 오늘도 편안한 하루 보내세요." },
-  schedule: { title: "잊지 않도록, 복용 일정", label: "복용 일정", description: "매일의 복약 시간을 간편하게 관리해 보세요." },
-  dispense: { title: "필요할 때, 수동 투출", label: "수동 투출", description: "투출할 약을 선택하고 원하는 시간에 챙겨주세요." },
-  history: { title: "안심을 더하는 투출 기록", label: "투출 기록", description: "언제, 어떤 약이 투출되었는지 확인해 보세요." }
+  home: { title: "오늘", label: "홈" },
+  schedule: { title: "복용 일정", label: "복용 일정" },
+  dispense: { title: "수동 투출", label: "수동 투출" },
+  history: { title: "투출 기록", label: "투출 기록" }
 };
 
 function updateEyebrow() {
   const current = location.hash.slice(1);
-  $("#page-eyebrow").textContent = current === "home" || !pages[current]
+  const isHome = current === "home" || !pages[current];
+  const eyebrow = $("#page-eyebrow");
+  eyebrow.textContent = isHome
     ? new Intl.DateTimeFormat("ko-KR", { timeZone: TIME_ZONE, month: "long", day: "numeric", weekday: "long" }).format(new Date())
-    : "하루하루, 건강한 습관";
+    : "";
+  eyebrow.hidden = !isHome;
 }
 
 function showPage(focus = true) {
@@ -264,7 +270,6 @@ function showPage(focus = true) {
     else link.removeAttribute("aria-current");
   });
   $("#page-title").textContent = pages[page].title;
-  $("#page-description").textContent = pages[page].description;
   document.title = `${pages[page].label} · 하루약`;
   updateEyebrow();
   renderHome();
@@ -435,12 +440,9 @@ function renderDevice() {
   const connected = deviceTransport.isConnected();
   $("#device-status-label").textContent = connected ? "연결됨" : hasSavedDevice ? "연결 끊김" : "연결 필요";
   $("#device-status").classList.toggle("disconnected", !connected);
-  $("#device-name").textContent = state.device?.name ?? "약통을 연결해 주세요";
-  $("#device-id").textContent = connected ? state.device.id : hasSavedDevice ? "다시 연결해 주세요" : "BLE로 간편하게 연결하세요";
+  $("#device-name").textContent = state.device?.name ?? "등록된 약통 없음";
   $("#device-wifi").hidden = !connected;
-  $("#device-activity").textContent = connected ? (isDispensing ? "투출 중" : "대기 중") : hasSavedDevice ? "재연결 필요" : "등록된 약통 없음";
-  $("#device-schedule-count").textContent = `${state.schedules.filter((item) => item.enabled).length}개`;
-  $("#connect-device span").textContent = connected ? "기기 관리" : hasSavedDevice ? "다시 연결" : "약통 연결하기";
+  $("#connect-device span").textContent = connected ? "기기 설정" : hasSavedDevice ? "다시 연결" : "연결하기";
   $("#connect-device .icon use").setAttribute("href", connected ? "#i-dispense" : "#i-plus");
   $("#connect-device").disabled = isDispensing;
   $("#connection-required").hidden = connected;
@@ -651,11 +653,11 @@ function cancelConnectionRequest() {
 }
 
 function setConnectionStage(stage) {
-  const stages = ["wifi", "mode", "search", "success", "manage"];
+  const stages = ["wifi", "search", "success", "manage"];
   stages.forEach((name) => { $(`#connection-${name}`).hidden = name !== stage; });
   $(".connection-progress").hidden = stage === "success" || stage === "manage";
-  $("#connection-title").textContent = stage === "manage" ? "연결된 약통 관리" : stage === "success" ? "연결 완료" : "약통 연결하기";
-  $("#connection-description").textContent = stage === "manage" ? "약통 이름과 연결 상태를 관리하세요." : stage === "success" ? "이제 하루약과 함께 복약 시간을 챙겨보세요." : "약통을 연결하고 복약 관리를 시작하세요.";
+  $("#connection-title").textContent = stage === "manage" ? "기기 설정" : stage === "success" ? "연결 완료" : "약통 연결";
+  $("#connection-description").textContent = stage === "manage" ? "기기 이름을 변경할 수 있어요." : stage === "success" ? "약통이 연결됐어요." : "Bluetooth로 약통을 연결합니다.";
   document.querySelectorAll("[data-connection-step]").forEach((item, index) => {
     const current = item.dataset.connectionStep === stage;
     item.classList.toggle("current", current);
@@ -677,7 +679,7 @@ function openConnection() {
   cancelConnectionRequest();
   $("#manage-device-error").hidden = true;
   if (state.device && deviceTransport.isConnected()) {
-    $("#managed-device-id").textContent = state.device.id;
+    $("#managed-device-id").textContent = state.device.name;
     $("#managed-device-name").value = state.device.name;
     setConnectionStage("manage");
   } else {
@@ -690,41 +692,36 @@ async function searchForDevice() {
   cancelConnectionRequest();
   const request = new AbortController();
   connectionRequest = request;
-  discoveredDevice = null;
-  $("#connection-searching").hidden = false;
-  $("#connection-device-form").hidden = true;
   $("#connection-not-found").hidden = true;
-  $("#connection-back-mode").hidden = false;
-  $("#connection-error").hidden = true;
-  $("#connection-device-form").reset();
-  $("#connection-device-name").value = state.device?.name || "우리 집 약통";
-  $("#connection-pair-button").disabled = false;
-  $("#connection-pair-button").textContent = "이 약통 연결하기";
-  $("#connection-pair-button").removeAttribute("aria-busy");
-  $("#connection-device-name").disabled = false;
-  $("#found-device-radio").disabled = false;
-  $("#connection-search-again").disabled = false;
+  $("#connection-searching").hidden = false;
+  $("#connection-searching h3").textContent = "약통 선택";
+  $("#connection-searching p").textContent = "브라우저 창에서 약통을 선택해 주세요.";
   setConnectionStage("search");
+
   try {
-    const devices = await deviceTransport.discover({ signal: request.signal });
+    const [selection] = await deviceTransport.discover({ signal: request.signal });
+    if (!selection) throw new Error("선택한 BLE 기기를 찾지 못했어요.");
     if (request.signal.aborted || !$("#connection-dialog").open) return;
-    discoveredDevice = devices[0] ?? null;
-    if (discoveredDevice) {
-      $("#found-device-name").textContent = discoveredDevice.name;
-      $("#found-device-id").textContent = discoveredDevice.id;
-      $("#found-device-radio").value = discoveredDevice.id;
-      $("#found-device-radio").checked = true;
-      $("#connection-device-form").hidden = false;
-      $("#found-device-radio").focus();
-    } else {
-      $("#connection-not-found").hidden = false;
+
+    $("#connection-searching h3").textContent = "연결 중";
+    $("#connection-searching p").textContent = "약통과 연결하고 있어요.";
+    const device = await deviceTransport.connect(selection, { signal: request.signal });
+    if (request.signal.aborted || !$("#connection-dialog").open) {
+      deviceTransport.disconnect();
+      return;
     }
+
+    state.device = { id: device.id, name: device.name || "하루약 투출기" };
+    saveState();
+    renderAll();
+    $("#connection-success-name").textContent = state.device.name;
+    setConnectionStage("success");
   } catch (error) {
     if (error.name !== "AbortError") {
       const title = $("#connection-not-found h3");
       const description = $("#connection-not-found p");
-      title.textContent = error.name === "NotFoundError" ? "BLE 기기를 선택하지 않았어요" : "BLE 기기를 찾지 못했어요";
-      description.textContent = error.message || "약통 전원을 켜고 BLE 연결을 확인한 뒤 다시 시도해 주세요.";
+      title.textContent = error.name === "NotFoundError" ? "기기 선택이 취소됐어요" : "연결할 수 없어요";
+      description.textContent = error.message || "약통 전원과 Bluetooth를 확인해 주세요.";
       $("#connection-not-found").hidden = false;
     }
   } finally {
@@ -735,58 +732,8 @@ async function searchForDevice() {
 $("#connect-device").addEventListener("click", openConnection);
 $("#manual-connect-device").addEventListener("click", openConnection);
 $("#connection-dialog").addEventListener("close", cancelConnectionRequest);
-$("#connection-wifi-next").addEventListener("click", () => setConnectionStage("mode"));
-$("#connection-back-wifi").addEventListener("click", () => setConnectionStage("wifi"));
-$("#connection-back-mode").addEventListener("click", () => { cancelConnectionRequest(); setConnectionStage("mode"); });
-["#connection-search-button", "#connection-search-again", "#connection-retry"].forEach((selector) => {
-  $(selector).addEventListener("click", searchForDevice);
-});
-
-$("#connection-device-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (!discoveredDevice || $("#connection-pair-button").disabled) return;
-  const name = $("#connection-device-name").value.trim();
-  if (!name || name.length > 24) {
-    $("#connection-error").textContent = "약통 이름을 1~24자로 입력해 주세요.";
-    $("#connection-error").hidden = false;
-    return;
-  }
-  cancelConnectionRequest();
-  const request = new AbortController();
-  connectionRequest = request;
-  $("#connection-error").hidden = true;
-  $("#connection-pair-button").disabled = true;
-  $("#connection-pair-button").textContent = "약통과 연결하고 있어요…";
-  $("#connection-pair-button").setAttribute("aria-busy", "true");
-  $("#connection-device-name").disabled = true;
-  $("#found-device-radio").disabled = true;
-  $("#connection-search-again").disabled = true;
-  $("#connection-back-mode").hidden = true;
-  try {
-    const device = await deviceTransport.connect(discoveredDevice, { signal: request.signal });
-    if (request.signal.aborted || !$("#connection-dialog").open) return;
-    state.device = { id: device.id, name };
-    saveState();
-    renderAll();
-    $("#connection-success-name").textContent = name;
-    setConnectionStage("success");
-  } catch (error) {
-    if (error.name !== "AbortError") {
-      $("#connection-error").textContent = error.message || "연결하지 못했어요. 약통 상태를 확인하고 다시 시도해 주세요.";
-      $("#connection-error").hidden = false;
-    }
-  } finally {
-    if (!request.signal.aborted) {
-      $("#connection-pair-button").disabled = false;
-      $("#connection-pair-button").textContent = "이 약통 연결하기";
-      $("#connection-pair-button").removeAttribute("aria-busy");
-      $("#connection-device-name").disabled = false;
-      $("#found-device-radio").disabled = false;
-      $("#connection-search-again").disabled = false;
-      $("#connection-back-mode").hidden = false;
-    }
-  }
-});
+$("#connection-start-button").addEventListener("click", searchForDevice);
+$("#connection-retry").addEventListener("click", searchForDevice);
 
 $("#connection-manage").addEventListener("submit", (event) => {
   event.preventDefault();
