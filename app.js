@@ -711,7 +711,8 @@ async function searchForDevice() {
       return;
     }
 
-    state.device = { id: device.id, name: device.name || "하루약 투출기" };
+    const savedName = state.device?.id === device.id ? state.device.name : "";
+    state.device = { id: device.id, name: savedName || device.name || "하루약 투출기" };
     saveState();
     renderAll();
     $("#connection-success-name").textContent = state.device.name;
