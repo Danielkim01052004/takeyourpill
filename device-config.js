@@ -5,7 +5,7 @@ window.DEVICE_CONFIG = Object.freeze({
     serviceUuid: 0xFFF0,
     writeCharacteristicUuid: 0xFFF2,
     notifyCharacteristicUuid: 0xFFF1,
-    dispenseCommand: "DISPENSE\\n",
+    dispenseCommand: "DISPENSE\n",
     dispenseSuccessResponse: "SUCCESS",
     dispenseFailureResponse: "FAIL",
     responseTimeoutMs: 20000
