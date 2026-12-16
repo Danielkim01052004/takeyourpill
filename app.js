@@ -1,6 +1,6 @@
 "use strict";
 
-// 정적 시연 앱입니다. 기기 통신과 서버 요청은 하지 않습니다.
+// GitHub Pages에서 실행되는 웹앱입니다. BLE 기기 통신은 브라우저 Web Bluetooth API를 사용합니다.
 const STORAGE_KEY = "haruyak.demo.v1";
 const TIME_ZONE = "Asia/Seoul";
 const DEVICE_CONFIG = window.DEVICE_CONFIG;
@@ -368,13 +368,8 @@ $("#confirm-action").addEventListener("click", () => {
   if (callback) callback();
 });
 
-// 현재는 BLE 응답을 흉내 냅니다. 실제 연결 시 deviceTransport.dispense만 BLE 송수신으로 교체합니다.
-function simulateDispense() {
-  return new Promise((resolve) => setTimeout(() => resolve(DEVICE_CONFIG.demo.dispenseResponse), 1400));
-}
-
 async function dispense(dose) {
-  if (isDispensing || !state.device) return;
+  if (isDispensing || !state.device || !deviceTransport.isConnected()) return;
   isDispensing = true;
   const button = $("#dispense-button");
   button.disabled = true;
@@ -415,7 +410,7 @@ async function dispense(dose) {
 $("#dispense-selection").addEventListener("change", renderDosePreview);
 $("#dispense-button").addEventListener("click", () => {
   if (isDispensing) return;
-  if (!state.device) return openConnection();
+  if (!state.device || !deviceTransport.isConnected()) return openConnection();
   const dose = selectedDose();
   confirmAction({
     title: "지금 투출할까요?", description: "투출할 약과 수량을 확인해 주세요.",
@@ -436,15 +431,16 @@ document.querySelectorAll("[data-filter]").forEach((button) => {
 $("#history-period").addEventListener("change", renderHistory);
 
 function renderDevice() {
-  const connected = Boolean(state.device);
-  $("#device-status-label").textContent = connected ? "연결됨" : "연결 필요";
+  const hasSavedDevice = Boolean(state.device);
+  const connected = deviceTransport.isConnected();
+  $("#device-status-label").textContent = connected ? "연결됨" : hasSavedDevice ? "연결 끊김" : "연결 필요";
   $("#device-status").classList.toggle("disconnected", !connected);
   $("#device-name").textContent = state.device?.name ?? "약통을 연결해 주세요";
-  $("#device-id").textContent = state.device?.id ?? "BLE로 간편하게 연결하세요";
+  $("#device-id").textContent = connected ? state.device.id : hasSavedDevice ? "다시 연결해 주세요" : "BLE로 간편하게 연결하세요";
   $("#device-wifi").hidden = !connected;
-  $("#device-activity").textContent = connected ? (isDispensing ? "투출 중" : "대기 중") : "등록된 약통 없음";
+  $("#device-activity").textContent = connected ? (isDispensing ? "투출 중" : "대기 중") : hasSavedDevice ? "재연결 필요" : "등록된 약통 없음";
   $("#device-schedule-count").textContent = `${state.schedules.filter((item) => item.enabled).length}개`;
-  $("#connect-device span").textContent = connected ? "기기 관리" : "약통 연결하기";
+  $("#connect-device span").textContent = connected ? "기기 관리" : hasSavedDevice ? "다시 연결" : "약통 연결하기";
   $("#connect-device .icon use").setAttribute("href", connected ? "#i-dispense" : "#i-plus");
   $("#connect-device").disabled = isDispensing;
   $("#connection-required").hidden = connected;
@@ -452,27 +448,198 @@ function renderDevice() {
   $("#disconnect-device").disabled = isDispensing;
 }
 
-// 연결 화면을 위한 임시 어댑터입니다. 현재 네트워크 요청은 하지 않습니다.
-// PCB의 BLE 규격이 정해지면 discover/connect 구현만 교체합니다.
-function deviceDelay(milliseconds, signal) {
+// Web Bluetooth 연결 상태와 UART 투명 전송으로 오가는 응답을 관리합니다.
+let bleDevice = null;
+let bleServer = null;
+let bleWriteCharacteristic = null;
+let bleNotifyCharacteristic = null;
+let bleNotificationHandler = null;
+let bleDisconnectHandler = null;
+let bleReceiveBuffer = "";
+let pendingBleDispense = null;
+
+function abortError() {
+  return new DOMException("요청이 취소됐어요.", "AbortError");
+}
+
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw abortError();
+}
+
+function waitForAbort(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(abortError());
   return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(new DOMException("Cancelled", "AbortError"));
-    const abort = () => { clearTimeout(timer); reject(new DOMException("Cancelled", "AbortError")); };
-    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, milliseconds);
-    signal.addEventListener("abort", abort, { once: true });
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      reject(abortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    Promise.resolve(promise).then((value) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      resolve(value);
+    }, (error) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      reject(error);
+    });
   });
 }
+
+function finishPendingDispense(error, response) {
+  const pending = pendingBleDispense;
+  if (!pending) return;
+  pendingBleDispense = null;
+  clearTimeout(pending.timer);
+  if (error) pending.reject(error);
+  else pending.resolve(response);
+}
+
+function clearBleSession(disconnect = false) {
+  const activeDevice = bleDevice;
+  if (activeDevice && bleDisconnectHandler) {
+    activeDevice.removeEventListener("gattserverdisconnected", bleDisconnectHandler);
+  }
+  if (bleNotifyCharacteristic && bleNotificationHandler) {
+    bleNotifyCharacteristic.removeEventListener("characteristicvaluechanged", bleNotificationHandler);
+  }
+
+  bleDevice = null;
+  bleServer = null;
+  bleWriteCharacteristic = null;
+  bleNotifyCharacteristic = null;
+  bleNotificationHandler = null;
+  bleDisconnectHandler = null;
+  bleReceiveBuffer = "";
+
+  if (pendingBleDispense) {
+    finishPendingDispense(new Error("약통 BLE 연결이 끊어졌어요. 다시 연결해 주세요."));
+  }
+  if (disconnect && activeDevice?.gatt?.connected) activeDevice.gatt.disconnect();
+}
+
+function handleBleResponseLine(line) {
+  const response = line.trim();
+  if (!pendingBleDispense) return;
+  if (response === DEVICE_CONFIG.ble.dispenseSuccessResponse) {
+    finishPendingDispense(null, response);
+  } else if (response === DEVICE_CONFIG.ble.dispenseFailureResponse) {
+    finishPendingDispense(new Error("약통에서 투출 실패 응답(FAIL)을 받았어요."));
+  }
+}
+
+function handleBleNotification(event) {
+  const chunk = new TextDecoder().decode(event.target.value);
+  bleReceiveBuffer += chunk;
+  const lines = bleReceiveBuffer.split(/\r?\n/);
+  bleReceiveBuffer = lines.pop() ?? "";
+  lines.forEach(handleBleResponseLine);
+}
+
+function handleGattDisconnected() {
+  if (!bleDevice) return;
+  clearBleSession(false);
+  renderDevice();
+  if (state.device && !isDispensing) toast("약통 연결이 끊어졌어요. 다시 연결해 주세요.");
+}
+
 const deviceTransport = {
   async discover({ signal }) {
-    await deviceDelay(1300, signal);
-    return DEVICE_CONFIG.demo.devices;
+    if (!navigator.bluetooth?.requestDevice) {
+      throw new Error("이 브라우저는 Web Bluetooth를 지원하지 않아요. HTTPS의 Chrome/Edge 또는 Android Chrome에서 열어 주세요.");
+    }
+
+    // requestDevice는 이 함수가 연결 버튼 클릭에서 호출되어야 브라우저가 허용합니다.
+    const nativeDevice = await waitForAbort(navigator.bluetooth.requestDevice({
+      filters: [{ services: [DEVICE_CONFIG.ble.serviceUuid] }]
+    }), signal);
+    throwIfAborted(signal);
+    return [{
+      id: nativeDevice.id,
+      name: nativeDevice.name || "이름 없는 BLE 약통",
+      nativeDevice
+    }];
   },
+
   async connect(device, { signal }) {
-    await deviceDelay(1200, signal);
-    return { id: device.id };
+    const nativeDevice = device?.nativeDevice;
+    if (!nativeDevice?.gatt) throw new Error("선택한 BLE 기기 정보를 찾지 못했어요.");
+    if (bleDevice) this.disconnect();
+
+    try {
+      throwIfAborted(signal);
+      const server = await nativeDevice.gatt.connect();
+      if (signal.aborted) {
+        server.disconnect();
+        throw abortError();
+      }
+
+      const service = await server.getPrimaryService(DEVICE_CONFIG.ble.serviceUuid);
+      throwIfAborted(signal);
+      const writeCharacteristic = await service.getCharacteristic(DEVICE_CONFIG.ble.writeCharacteristicUuid);
+      throwIfAborted(signal);
+      const notifyCharacteristic = await service.getCharacteristic(DEVICE_CONFIG.ble.notifyCharacteristicUuid);
+      throwIfAborted(signal);
+
+      bleDevice = nativeDevice;
+      bleServer = server;
+      bleWriteCharacteristic = writeCharacteristic;
+      bleNotifyCharacteristic = notifyCharacteristic;
+      bleReceiveBuffer = "";
+      bleNotificationHandler = handleBleNotification;
+      bleDisconnectHandler = handleGattDisconnected;
+      nativeDevice.addEventListener("gattserverdisconnected", bleDisconnectHandler);
+      notifyCharacteristic.addEventListener("characteristicvaluechanged", bleNotificationHandler);
+      await notifyCharacteristic.startNotifications();
+      throwIfAborted(signal);
+      if (!server.connected) throw new Error("약통과의 BLE 연결이 끊어졌어요.");
+
+      return {
+        id: nativeDevice.id,
+        name: nativeDevice.name || device.name || "알약 투출기"
+      };
+    } catch (error) {
+      if (bleDevice === nativeDevice) clearBleSession(true);
+      else if (nativeDevice.gatt.connected) nativeDevice.gatt.disconnect();
+      throw error;
+    }
   },
-  async dispense() {
-    return simulateDispense();
+
+  isConnected() {
+    return Boolean(bleServer?.connected && bleWriteCharacteristic && bleNotifyCharacteristic);
+  },
+
+  disconnect() {
+    clearBleSession(true);
+  },
+
+  dispense() {
+    if (!this.isConnected()) return Promise.reject(new Error("먼저 약통을 BLE로 연결해 주세요."));
+    if (pendingBleDispense) return Promise.reject(new Error("이미 투출 응답을 기다리고 있어요."));
+
+    const characteristic = bleWriteCharacteristic;
+    const write = characteristic.writeValueWithResponse?.bind(characteristic)
+      ?? characteristic.writeValue?.bind(characteristic);
+    if (!write) return Promise.reject(new Error("FFF2 명령 특성에 쓸 수 없어요."));
+
+    const command = new TextEncoder().encode(DEVICE_CONFIG.ble.dispenseCommand);
+    return new Promise((resolve, reject) => {
+      const pending = { resolve, reject, timer: null };
+      pending.timer = setTimeout(() => {
+        finishPendingDispense(new Error("투출 응답 시간이 초과됐어요. 기기 연결과 센서를 확인해 주세요."));
+      }, DEVICE_CONFIG.ble.responseTimeoutMs);
+      pendingBleDispense = pending;
+
+      write(command).catch((error) => {
+        if (pendingBleDispense === pending) finishPendingDispense(new Error("투출 명령을 보내지 못했어요: " + error.message));
+      });
+    });
   }
 };
 
@@ -509,7 +676,7 @@ function setConnectionStage(stage) {
 function openConnection() {
   cancelConnectionRequest();
   $("#manage-device-error").hidden = true;
-  if (state.device) {
+  if (state.device && deviceTransport.isConnected()) {
     $("#managed-device-id").textContent = state.device.id;
     $("#managed-device-name").value = state.device.name;
     setConnectionStage("manage");
@@ -530,6 +697,7 @@ async function searchForDevice() {
   $("#connection-back-mode").hidden = false;
   $("#connection-error").hidden = true;
   $("#connection-device-form").reset();
+  $("#connection-device-name").value = state.device?.name || "우리 집 약통";
   $("#connection-pair-button").disabled = false;
   $("#connection-pair-button").textContent = "이 약통 연결하기";
   $("#connection-pair-button").removeAttribute("aria-busy");
@@ -552,7 +720,13 @@ async function searchForDevice() {
       $("#connection-not-found").hidden = false;
     }
   } catch (error) {
-    if (error.name !== "AbortError") $("#connection-not-found").hidden = false;
+    if (error.name !== "AbortError") {
+      const title = $("#connection-not-found h3");
+      const description = $("#connection-not-found p");
+      title.textContent = error.name === "NotFoundError" ? "BLE 기기를 선택하지 않았어요" : "BLE 기기를 찾지 못했어요";
+      description.textContent = error.message || "약통 전원을 켜고 BLE 연결을 확인한 뒤 다시 시도해 주세요.";
+      $("#connection-not-found").hidden = false;
+    }
   } finally {
     if (!request.signal.aborted) $("#connection-searching").hidden = true;
   }
@@ -598,7 +772,7 @@ $("#connection-device-form").addEventListener("submit", async (event) => {
     setConnectionStage("success");
   } catch (error) {
     if (error.name !== "AbortError") {
-      $("#connection-error").textContent = "연결하지 못했어요. 약통 상태를 확인하고 다시 시도해 주세요.";
+      $("#connection-error").textContent = error.message || "연결하지 못했어요. 약통 상태를 확인하고 다시 시도해 주세요.";
       $("#connection-error").hidden = false;
     }
   } finally {
@@ -635,6 +809,7 @@ $("#disconnect-device").addEventListener("click", () => {
   confirmAction({
     title: "약통 연결을 해제할까요?", description: "복용 일정과 투출 기록은 그대로 남아 있어요.",
     detail: state.device.name, action: "연결 해제", icon: "wifi", onConfirm() {
+      deviceTransport.disconnect();
       state.device = null;
       saveState(); renderAll();
       $("#dispense-result").hidden = true;
